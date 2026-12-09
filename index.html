@@ -37,45 +37,35 @@ main{flex:1;position:relative;overflow:hidden}
 .view{position:absolute;inset:0;overflow:auto;display:none}
 .view.on{display:flex}
 #v-conv{flex-direction:column}
-.half{flex:1;display:flex;flex-direction:column;padding:10px 12px;gap:8px;min-height:0}
-.half.other{background:linear-gradient(#1a2a2c,#152629)}
-.face .half.other{transform:rotate(180deg)}
-.hbar{display:flex;gap:8px;align-items:center}
-.hbar select{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:650}
-.half.me .hbar select{border-color:#1f6a72}
-.half.other .hbar select{border-color:#7a4a35}
-.det{font-size:12px;color:var(--mute);white-space:nowrap}
-.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px;scroll-behavior:smooth}
-.empty{margin:auto;text-align:center;color:var(--mute);font-size:15px;max-width:30ch}
-.b{max-width:92%;padding:10px 13px;border-radius:16px;position:relative}
-.b.sent{align-self:flex-end;background:var(--panel);color:var(--mute);font-size:15px;border-bottom-right-radius:6px}
-.b.recv{align-self:flex-start;background:var(--panel2);font-size:21px;line-height:1.35;font-weight:560;border-bottom-left-radius:6px}
-.half.me .b.recv{border-left:4px solid var(--other)}
-.half.other .b.recv{border-left:4px solid var(--me)}
-.b .meta{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--mute);font-weight:400;flex-wrap:wrap}
-.b .meta button{background:none;border:1px solid var(--line);border-radius:10px;padding:5px 9px;font-size:12px;color:var(--mute)}
-.b .back{margin-top:6px;font-size:13px;color:var(--ok);font-weight:400}
-.b.pending{opacity:.75}
+.langs{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.langs select{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-size:15px;font-weight:650}
+#lang-me{border-color:#1f6a72}#lang-other{border-color:#7a4a35}
+.langs button{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-size:13px;white-space:nowrap}
+.turn{display:flex;align-items:center;gap:10px;padding:10px 14px;font-weight:750;font-size:17px;color:#042227;background:var(--me)}
+.turn.other{background:var(--other);color:#2c1206}
+.turn .who{flex:1}.turn .busy{font-size:13px;font-weight:600;opacity:.8}
+.stage{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.hint{margin:auto;text-align:center;color:var(--mute);font-size:19px;max-width:26ch}
+.live{font-size:clamp(24px,6.5vw,36px);line-height:1.3;font-weight:600}
+.live .int{color:var(--mute)}
+.lbl{font-size:13px;color:var(--mute);font-weight:650;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.box .tx{font-size:21px;line-height:1.35;font-weight:560}
+.box.tr{border-left:5px solid var(--ok)}
+.box.bk .tx{font-size:17px;color:var(--ok)}
+.box textarea{width:100%;min-height:120px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:20px;color:var(--ink);resize:vertical}
+.shown{font-size:clamp(28px,8vw,46px);line-height:1.2;font-weight:750}
+.orig{color:var(--mute);font-size:16px;border-top:1px solid var(--line);padding-top:10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--line)}
+.acts button{flex:1 1 30%;height:52px;border-radius:16px;border:1px solid var(--line);background:var(--panel2);font-weight:650;font-size:15px}
+.acts .main{flex:1 1 100%;height:64px;border:0;font-size:19px;font-weight:800;background:var(--me);color:#042227;display:flex;align-items:center;justify-content:center;gap:10px}
+.acts.other .main{background:var(--other);color:#2c1206}
+.acts .main svg{width:26px;height:26px}
+.acts .main.rec{background:var(--bad);color:#fff;animation:pulse 1.2s infinite}
+.acts button:disabled{opacity:.45}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,107,107,.18)}}
 .dots::after{content:"…";animation:d 1.2s infinite}
 @keyframes d{50%{opacity:.2}}
-.act{display:flex;gap:10px;align-items:center}
-.mic{flex:1;height:62px;border-radius:20px;border:0;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}
-.half.me .mic{background:var(--me);color:#042227}
-.half.other .mic{background:var(--other);color:#2c1206}
-.mic svg{width:24px;height:24px}
-.mic.rec{background:var(--bad)!important;color:#fff!important;animation:pulse 1.2s infinite}
-.mic:disabled{opacity:.5}
-@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,107,107,.18)}}
-.kbd{width:62px;height:62px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);display:grid;place-items:center}
-.kbd svg{width:24px;height:24px}
-.tform{display:none;gap:8px}
-.tform.on{display:flex}
-.tform input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px}
-.tform button{border:0;border-radius:14px;padding:0 16px;font-weight:700;background:var(--ink);color:var(--bg)}
-.mid{display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 12px;border-block:1px solid var(--line);background:var(--bg)}
-.mid button{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
-.mid svg{width:16px;height:16px}
-.mid .busy{font-size:13px;color:var(--mute);flex:1;text-align:center}
 
 /* Frases */
 .page{flex-direction:column;padding:14px;gap:12px;width:100%;max-width:760px;margin:0 auto}
@@ -145,38 +135,16 @@ nav button.on{color:var(--me);font-weight:700}
   </header>
 
   <main>
-    <!-- CONVERSA -->
+    <!-- CONVERSA (por turnos: falar -> conferir -> mostrar ao outro) -->
     <section class="view on" id="v-conv">
-      <div class="half other" id="h-other">
-        <div class="hbar">
-          <select id="lang-other" aria-label="Idioma da outra pessoa"></select>
-                  </div>
-        <div class="msgs" id="m-other"></div>
-        <form class="tform" id="f-other"><input id="i-other" autocomplete="off" enterkeyhint="send"><button>OK</button></form>
-        <div class="act">
-          <button class="mic" id="mic-other" data-side="other"></button>
-          <button class="kbd" data-kbd="other" aria-label="Teclado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></button>
-        </div>
+      <div class="langs">
+        <select id="lang-me" aria-label="Meu idioma"></select>
+        <button id="swap">⇄ Trocar vez</button>
+        <select id="lang-other" aria-label="Idioma da outra pessoa"></select>
       </div>
-
-      <div class="mid">
-        <button id="face" aria-label="Modo frente a frente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg><span>Virar</span></button>
-        <span class="busy" id="busy"></span><span class="det" id="det-other"></span>
-        <button id="clear" aria-label="Nova conversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>Nova</span></button>
-      </div>
-
-      <div class="half me" id="h-me">
-        <div class="hbar">
-          <select id="lang-me" aria-label="Meu idioma"></select>
-          <span class="det">Você</span>
-        </div>
-        <div class="msgs" id="m-me"></div>
-        <form class="tform" id="f-me"><input id="i-me" autocomplete="off" placeholder="Digite em português" enterkeyhint="send"><button>OK</button></form>
-        <div class="act">
-          <button class="mic" id="mic-me" data-side="me"></button>
-          <button class="kbd" data-kbd="me" aria-label="Teclado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></button>
-        </div>
-      </div>
+      <div class="turn" id="turn"><span class="who" id="turn-who"></span><span class="busy" id="busy"></span></div>
+      <div class="stage" id="stage"></div>
+      <div class="acts" id="acts"></div>
     </section>
 
     <!-- FRASES PRONTAS -->
@@ -201,7 +169,8 @@ nav button.on{color:var(--me);font-weight:700}
       <h2>Ajustes</h2>
       <div class="card">
         <div class="set"><label for="s-speak">Ler tradução em voz alta<small>Usa as vozes do Android (funcionam offline se estiverem baixadas)</small></label><input type="checkbox" class="sw" id="s-speak"></div>
-        <div class="set"><label for="s-face">Modo frente a frente<small>Vira a metade de cima para quem está do outro lado da mesa</small></label><input type="checkbox" class="sw" id="s-face"></div>
+        <div class="set"><label for="s-live">Texto ao vivo enquanto fala<small>Usa o reconhecimento de voz do Android. Se não funcionar sem internet, o app usa o motor próprio (o texto aparece quando você para)</small></label><input type="checkbox" class="sw" id="s-live"></div>
+        <div class="set"><label for="s-back">Conferir com tradução de volta<small>Mostra a tradução voltando para o seu idioma, para conferir o sentido antes de falar</small></label><input type="checkbox" class="sw" id="s-back"></div>
         <div class="set"><label for="s-rate">Velocidade da fala</label><select class="sel" id="s-rate"><option value="0.8">Devagar</option><option value="1">Normal</option><option value="1.15">Rápida</option></select></div>
         <div class="set"><label for="s-asr">Motor de voz<small>"Leve" para celulares mais simples; "Preciso" entende melhor sotaques</small></label><select class="sel" id="s-asr"><option value="Xenova/whisper-tiny">Leve (~40 MB)</option><option value="Xenova/whisper-base">Preciso (~80 MB)</option></select></div>
       </div>
@@ -209,6 +178,11 @@ nav button.on{color:var(--me);font-weight:700}
         <strong>Motor offline</strong>
         <div class="pl"><span id="eng-info">—</span><span id="eng-store"></span></div>
         <div class="row" style="margin-top:12px"><button class="btn alt" id="e-voices">Vozes do celular</button><button class="btn danger" id="e-del">Apagar motor</button></div>
+      </div>
+      <div class="card">
+        <strong>Voz ao vivo sem internet</strong>
+        <p class="sub" style="margin-top:6px">Para o texto aparecer ao vivo no navio, baixe os idiomas offline do Google no celular: abra o <b>Gboard</b> → <b>Configurações</b> → <b>Digitação por voz</b> → <b>Reconhecimento de voz offline</b> e baixe português e os idiomas da tripulação. Depois ligue o modo avião e teste aqui.</p>
+        <div class="row" style="margin-top:12px"><button class="btn alt" id="t-live">Testar voz ao vivo</button></div>
       </div>
       <p class="sub">Tradução: NLLB-200 (Meta) · Voz: Whisper (OpenAI) · Rodam 100% no aparelho. As frases prontas foram revisadas manualmente.</p>
     </section>

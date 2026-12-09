@@ -1,5 +1,5 @@
 // Tradutor de Bordo — service worker: guarda o app no celular e libera o modo multi-thread (mais rápido)
-const V = 'tb-v1';
+const V = 'tb-v2';
 const SHELL = ['./', './index.html', './app.js', './phrases.js', './worker.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './lib/transformers.min.js',
   './lib/ort-wasm-simd-threaded.jsep.mjs', './lib/ort-wasm-simd-threaded.jsep.wasm'];
@@ -26,11 +26,14 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // modelos de IA: o próprio motor guarda no cache
+  // Com internet: busca a versão nova (até 4 s) e guarda. Sem internet: usa a cópia guardada.
   e.respondWith((async () => {
     const cache = await caches.open(V);
     const hit = await cache.match(req, { ignoreSearch: true });
+    if (hit && url.pathname.endsWith('.wasm')) return isolate(hit); // arquivo grande do motor: não baixa de novo
     const net = fetch(req).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
-    const res = hit || await net || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+    let res = await Promise.race([net, new Promise((ok) => setTimeout(() => ok(null), 4000))]);
+    res = res || hit || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
     return isolate(res || new Response('Offline', { status: 503 }));
   })());
 });
