@@ -79,7 +79,7 @@ const sideLang = (side) => (side === 'me' ? S.me : S.other);
 const otherSide = (side) => (side === 'me' ? 'other' : 'me');
 
 function fillSelects() {
-  const opts = LANGS.map((l) => `<option value="${l}">${esc(L[l].name)}${l === 'pt' ? '' : ' · ' + L[l].pt}</option>`).join('');
+  const opts = LANGS.map((l) => `<option value="${l}">${esc(L[l].name)}</option>`).join('');
   $('#lang-me').innerHTML = opts; $('#lang-me').value = S.me;
   $('#lang-other').innerHTML = opts; $('#lang-other').value = S.other;
   $('#phr-lang').innerHTML = LANGS.filter((l) => l !== 'pt').map((l) => `<option value="${l}">${esc(L[l].name)} · ${L[l].pt}</option>`).join('');
