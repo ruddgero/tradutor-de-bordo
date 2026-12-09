@@ -1,5 +1,5 @@
 // Tradutor de Bordo — service worker: guarda o app no celular e libera o modo multi-thread (mais rápido)
-const V = 'tb-v2';
+const V = 'tb-v3';
 const SHELL = ['./', './index.html', './app.js', './phrases.js', './worker.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './lib/transformers.min.js',
   './lib/ort-wasm-simd-threaded.jsep.mjs', './lib/ort-wasm-simd-threaded.jsep.wasm'];

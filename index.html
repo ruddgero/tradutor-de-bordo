@@ -48,6 +48,8 @@ main{flex:1;position:relative;overflow:hidden}
 .hint{margin:auto;text-align:center;color:var(--mute);font-size:19px;max-width:26ch}
 .live{font-size:clamp(24px,6.5vw,36px);line-height:1.3;font-weight:600}
 .live .int{color:var(--mute)}
+.rstat{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.recdot{width:10px;height:10px;border-radius:50%;background:var(--bad);animation:pulse 1.2s infinite}
 .lbl{font-size:13px;color:var(--mute);font-weight:650;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .box .tx{font-size:21px;line-height:1.35;font-weight:560}
@@ -172,7 +174,7 @@ nav button.on{color:var(--me);font-weight:700}
         <div class="set"><label for="s-live">Texto ao vivo enquanto fala<small>Usa o reconhecimento de voz do Android. Se não funcionar sem internet, o app usa o motor próprio (o texto aparece quando você para)</small></label><input type="checkbox" class="sw" id="s-live"></div>
         <div class="set"><label for="s-back">Conferir com tradução de volta<small>Mostra a tradução voltando para o seu idioma, para conferir o sentido antes de falar</small></label><input type="checkbox" class="sw" id="s-back"></div>
         <div class="set"><label for="s-rate">Velocidade da fala</label><select class="sel" id="s-rate"><option value="0.8">Devagar</option><option value="1">Normal</option><option value="1.15">Rápida</option></select></div>
-        <div class="set"><label for="s-asr">Motor de voz<small>"Leve" para celulares mais simples; "Preciso" entende melhor sotaques</small></label><select class="sel" id="s-asr"><option value="Xenova/whisper-tiny">Leve (~40 MB)</option><option value="Xenova/whisper-base">Preciso (~80 MB)</option></select></div>
+        <div class="set"><label for="s-asr">Motor de voz<small>Usado quando a voz ao vivo não está disponível. "Mais preciso" entende melhor sotaques, mas demora alguns segundos a mais. Troque com internet (baixa o motor novo)</small></label><select class="sel" id="s-asr"><option value="Xenova/whisper-tiny">Leve (~40 MB)</option><option value="Xenova/whisper-base">Equilibrado (~80 MB)</option><option value="Xenova/whisper-small">Mais preciso (~250 MB, mais lento)</option></select></div>
       </div>
       <div class="card">
         <strong>Motor offline</strong>
@@ -181,8 +183,20 @@ nav button.on{color:var(--me);font-weight:700}
       </div>
       <div class="card">
         <strong>Voz ao vivo sem internet</strong>
-        <p class="sub" style="margin-top:6px">Para o texto aparecer ao vivo no navio, baixe os idiomas offline do Google no celular: abra o <b>Gboard</b> → <b>Configurações</b> → <b>Digitação por voz</b> → <b>Reconhecimento de voz offline</b> e baixe português e os idiomas da tripulação. Depois ligue o modo avião e teste aqui.</p>
+        <p class="sub" style="margin-top:6px">Para o texto aparecer ao vivo no navio, baixe os idiomas offline do Google no celular: abra o <b>Gboard</b> → <b>Configurações</b> → <b>Digitação por voz</b> → <b>Reconhecimento de voz offline</b> e baixe português e os idiomas da tripulação. Depois ligue o modo avião e teste aqui.<br><br><b>Dica:</b> fale com o celular a um palmo da boca e longe de motores e ventiladores. O barulho do navio é o que mais atrapalha o reconhecimento.</p>
         <div class="row" style="margin-top:12px"><button class="btn alt" id="t-live">Testar voz ao vivo</button></div>
+      </div>
+      <div class="card">
+        <strong>Glossário de bordo</strong>
+        <p class="sub" style="margin-top:6px">Corrige palavras que a voz erra (<b>ouvido -&gt; correto</b>) e fixa traduções de termos de bordo (<b>português = inglês</b>), valendo nos dois sentidos.</p>
+        <textarea id="g-text" spellcheck="false" style="width:100%;min-height:220px;margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;font:14px/1.5 ui-monospace,monospace;color:var(--ink)"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn" id="g-save">Salvar glossário</button><button class="btn alt" id="g-reset">Restaurar padrão</button></div>
+      </div>
+      <div class="card">
+        <strong>Diagnóstico da voz</strong>
+        <p class="sub" style="margin-top:6px">Avisos do Android durante a gravação. Se algo estranho acontecer, mande um print desta área.</p>
+        <pre id="d-list" style="white-space:pre-wrap;font-size:12px;color:var(--mute);max-height:200px;overflow:auto;margin:10px 0"></pre>
+        <button class="btn alt" id="d-clear">Limpar</button>
       </div>
       <p class="sub">Tradução: NLLB-200 (Meta) · Voz: Whisper (OpenAI) · Rodam 100% no aparelho. As frases prontas foram revisadas manualmente.</p>
     </section>

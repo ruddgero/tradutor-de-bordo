@@ -61,6 +61,7 @@ const S = {
   speak: store.get('speak', true),
   live: store.get('live', true),
   back: store.get('back', true),
+  gloss: null,
   rate: store.get('rate', '1'),
   asr: store.get('asr', 'Xenova/whisper-base'),
   ready: store.get('ready', false),
@@ -154,7 +155,7 @@ function render() {
     st.innerHTML = `<div class="hint" lang="${lang}">${esc(t.tap)}</div>`;
     acts.innerHTML = `<button class="main" data-a="speak" ${S.ready ? '' : 'disabled'}>${MIC}<span>${esc(t.speak)}</span></button><button data-a="type">⌨️ ${esc(t.type)}</button>`;
   } else if (C.phase === 'listen') {
-    st.innerHTML = `<div class="live" lang="${lang}">${esc(C.text)} <span class="int">${esc(C.live)}</span>${C.text || C.live ? '' : '<span class="int dots"></span>'}</div>`;
+    st.innerHTML = `<div class="rstat" id="rstat"></div><div class="live" lang="${lang}"></div>`; paintLive();
     acts.innerHTML = `<button class="main rec" data-a="stop">■ <span>${esc(t.stop)}</span></button>`;
   } else if (C.phase === 'proc') {
     st.innerHTML = `<div class="hint"><span class="dots">${esc(t.proc)}</span></div>`;
@@ -177,9 +178,12 @@ function render() {
   }
 }
 function paintLive() {
-  const el = $('#stage .live');
-  if (!el) return render();
+  const el = $('#stage .live'); if (!el) return;
   el.innerHTML = `${esc(C.text)} <span class="int">${esc(C.live)}</span>${C.text || C.live ? '' : '<span class="int dots"></span>'}`;
+  const secs = Math.floor((Date.now() - live.t0) / 1000);
+  const tm = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const pause = live.mode === 'sr' && (C.text || C.live) && Date.now() - live.last > 1500;
+  $('#rstat').innerHTML = `<span class="recdot"></span> ${tm}` + (live.mode === 'rec' ? ' · gravando (motor offline: o texto aparece ao tocar em Parar)' : pause ? ' · pausa… continuo ouvindo' : ' · ouvindo');
   $('#stage').scrollTop = 1e9;
 }
 function setPhase(p) { C.phase = p; render(); }
@@ -187,69 +191,111 @@ function reset() { C.tok++; C.text = ''; C.live = ''; C.trans = ''; C.back = '';
 
 // Começar a falar: voz ao vivo (Android) se possível; senão, motor próprio (Whisper)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let srFail = false; // nesta sessão a voz ao vivo já falhou: vai direto para o motor próprio
+let srFail = false; // nesta sessão a voz ao vivo não funcionou: vai direto para o motor próprio
+// Estado da captura. A mensagem SÓ termina quando a pessoa toca em Parar:
+// pausas, silêncio e sessões que o Android fecha sozinho são religadas automaticamente.
+const live = { on: false, mode: '', r: null, active: false, base: '', fin: '', int: '', got: false, err: '', fails: 0, t0: 0, last: 0, tick: null, again: null };
+const FATAL = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture']);
+
+// Diagnóstico da voz (Ajustes): guarda os últimos avisos do Android
+const diag = store.get('diag', []);
+function log(msg) { diag.unshift(new Date().toLocaleTimeString('pt-BR') + ' · ' + msg); diag.length = Math.min(diag.length, 40); store.set('diag', diag); }
+
+const join = (...p) => p.map((x) => (x || '').trim()).filter(Boolean).join(' ');
+// Junta dois trechos sem repetir palavras que o Android às vezes devolve de novo ao religar
+function ov(a, b) {
+  a = (a || '').trim(); b = (b || '').trim();
+  if (!a) return b; if (!b) return a;
+  const wa = a.split(/\s+/), wb = b.split(/\s+/), n = (w) => w.toLowerCase().replace(/[.,!?;:]/g, '');
+  if (b.toLowerCase().startsWith(a.toLowerCase())) return b;
+  for (let k = Math.min(12, wa.length, wb.length); k > 0; k--) {
+    if (wa.slice(-k).map(n).join(' ') === wb.slice(0, k).map(n).join(' ')) return [...wa, ...wb.slice(k)].join(' ');
+  }
+  return a + ' ' + b;
+}
+
 function startListen() {
   if (!S.ready) { $('#setup').classList.add('on'); return; }
   speechSynthesis?.cancel(); reset();
-  if (SR && S.live && !srFail) startSR(); else startRec();
+  Object.assign(live, { on: true, base: '', fin: '', int: '', got: false, err: '', fails: 0, t0: Date.now(), last: Date.now() });
+  clearInterval(live.tick); live.tick = setInterval(() => C.phase === 'listen' && paintLive(), 500);
+  navigator.vibrate?.(30);
+  if (SR && S.live && !srFail) startSR(); else startRec(false);
 }
-function stopListen() { if (live.on) { live.on = false; try { live.r.stop(); } catch { finishListen(); } } else stopRec(); }
-
-const live = { on: false, r: null, base: '', fin: '', int: '', got: false, err: '' };
-const join = (...p) => p.map((x) => (x || '').trim()).filter(Boolean).join(' ');
+function stopListen() {
+  live.on = false; clearTimeout(live.again); navigator.vibrate?.(20);
+  if (live.mode === 'rec') return stopRec();
+  if (live.active) { try { live.r.stop(); return; } catch {} }
+  finishListen();
+}
 function startSR() {
-  Object.assign(live, { on: true, base: '', fin: '', int: '', got: false, err: '' });
-  setPhase('listen'); navigator.vibrate?.(30);
+  live.mode = 'sr'; setPhase('listen');
   const make = () => {
     const r = live.r = new SR();
-    r.lang = L[sideLang(C.turn)].tts; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    r.lang = L[sideLang(C.turn)].tts; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
     r.onresult = (e) => {
-      live.got = true; let fin = '', int = '';
-      for (const res of e.results) (res.isFinal ? (fin += res[0].transcript + ' ') : (int += res[0].transcript + ' '));
-      live.fin = fin; live.int = int;
-      C.text = join(live.base, fin); C.live = int.trim(); paintLive();
+      live.got = true; live.fails = 0; live.last = Date.now();
+      let fin = '', int = '';
+      for (const res of e.results) {
+        const t = res[0].transcript;
+        if (res.isFinal) fin = fin && t.toLowerCase().trim().startsWith(fin.toLowerCase()) ? t.trim() : ov(fin, t);
+        else int += t + ' ';
+      }
+      live.fin = fin; live.int = int.trim();
+      C.text = ov(live.base, fin); C.live = live.int; paintLive();
     };
-    r.onerror = (e) => { live.err = e.error; };
+    r.onerror = (e) => { live.err = e.error; if (e.error !== 'no-speech') log('aviso do Android: ' + e.error); };
     r.onend = () => {
-      // Cada sessão do Android termina numa pausa; enquanto estiver gravando, emenda uma nova
-      live.base = join(live.base, live.fin, live.int); live.fin = ''; live.int = '';
+      live.active = false;
+      live.base = ov(live.base, join(live.fin, live.int)); live.fin = ''; live.int = '';
       C.text = live.base; C.live = '';
       const err = live.err; live.err = '';
-      if (live.on && err && !['no-speech', 'aborted'].includes(err)) {
-        if (!live.got) { live.on = false; srFail = true; toast('Voz ao vivo indisponível agora (' + err + '). Usando o motor offline: o texto aparece quando você parar.'); startRec(); return; }
-        live.on = false;
-      }
-      if (live.on) { try { make().start(); return; } catch { live.on = false; } }
-      finishListen();
+      if (!live.on) return live.mode === 'sr' ? finishListen() : undefined;
+      if (FATAL.has(err)) { log('voz ao vivo indisponível (' + err + '): passando para o motor offline'); return toRec(); }
+      if (err && err !== 'no-speech' && err !== 'aborted') live.fails++;
+      if (live.fails >= 4) { log('voz ao vivo falhou 4 vezes seguidas: passando para o motor offline'); return toRec(); }
+      log('sessão fechada pelo Android' + (err ? ' (' + err + ')' : '') + ': religando');
+      live.again = setTimeout(() => { if (!live.on) return; try { make(); } catch (e) { log('não religou: ' + e.message); toRec(); } }, 150 + live.fails * 400);
+      paintLive();
     };
-    r.start();
+    r.start(); live.active = true;
   };
-  try { make(); } catch (e) { live.on = false; srFail = true; startRec(); }
+  try { make(); } catch (e) { log('voz ao vivo não iniciou: ' + e.message); toRec(); }
+}
+// Troca para o motor offline sem perder o que já foi dito
+function toRec() {
+  srFail = true;
+  toast(C.text ? 'Voz ao vivo caiu. Continue falando: o motor offline segue gravando.' : 'Voz ao vivo indisponível. Usando o motor offline: o texto aparece ao tocar em Parar.');
+  startRec(true);
 }
 function finishListen() {
-  const text = join(C.text, C.live); navigator.vibrate?.(20);
+  clearInterval(live.tick); live.mode = '';
+  const text = join(C.text, C.live);
   if (!text) { toast(T[sideLang(C.turn)].heard); setPhase('idle'); return; }
-  goReview(text);
+  goReview(text, true);
 }
 
-// Motor próprio (Whisper): grava e transcreve quando para
-const rec = { mr: null, stream: null, timer: null };
-async function startRec() {
+// Motor próprio (Whisper): grava e transcreve quando a pessoa toca em Parar
+const rec = { mr: null, stream: null, timer: null, prefix: '' };
+async function startRec(append) {
+  live.mode = 'rec'; rec.prefix = append ? C.text : '';
   try {
     rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) { toast('Libere o microfone para o app nas permissões do Chrome'); setPhase('idle'); return; }
+  } catch (e) { live.on = false; clearInterval(live.tick); toast('Libere o microfone para o app nas permissões do Chrome'); setPhase(rec.prefix ? 'review' : 'idle'); return; }
+  if (!live.on) { rec.stream.getTracks().forEach((t) => t.stop()); return; }
   const chunks = [];
   const mr = rec.mr = new MediaRecorder(rec.stream);
   mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   mr.onstop = () => onAudio(new Blob(chunks, { type: mr.mimeType }));
-  mr.start(); rec.timer = setTimeout(stopRec, 60000);
-  C.text = ''; C.live = ''; setPhase('listen'); navigator.vibrate?.(30);
+  mr.start();
+  rec.timer = setTimeout(() => { toast('Limite de 5 minutos por mensagem'); stopListen(); }, 300000);
+  setPhase('listen');
 }
 function stopRec() {
-  clearTimeout(rec.timer);
+  clearTimeout(rec.timer); clearInterval(live.tick);
   if (rec.mr && rec.mr.state !== 'inactive') rec.mr.stop();
   rec.stream?.getTracks().forEach((t) => t.stop());
-  rec.mr = null; navigator.vibrate?.(20);
+  rec.mr = null; live.mode = '';
   if (C.phase === 'listen') setPhase('proc');
 }
 async function decode16k(blob) {
@@ -261,32 +307,128 @@ async function decode16k(blob) {
 }
 const HALLU = /^(\s*(obrigad[oa]|thank you|thanks for watching|продолжение следует|субтитры|字幕|謝謝觀看|you)[.!…\s]*)$/i;
 async function onAudio(blob) {
-  const lang = sideLang(C.turn); const tok = C.tok;
+  const lang = sideLang(C.turn); const tok = C.tok; const prefix = rec.prefix;
   try {
     const audio = await decode16k(blob);
     let rms = 0; for (let i = 0; i < audio.length; i += 4) rms += audio[i] * audio[i];
     rms = Math.sqrt(rms / (audio.length / 4));
-    if (audio.length < 16000 * 0.4 || rms < 0.004) throw new Error('quiet');
-    const text = await call({ type: 'asr', audio, lang, asrModel: S.asr }, [audio.buffer]);
-    if (!text || HALLU.test(text)) throw new Error('quiet');
-    if (tok === C.tok) goReview(text);
+    let text = '';
+    if (audio.length >= 16000 * 0.4 && rms >= 0.004) text = await call({ type: 'asr', audio, lang, asrModel: S.asr }, [audio.buffer]);
+    if (HALLU.test(text)) text = '';
+    if (tok !== C.tok) return;
+    text = ov(prefix, text);
+    if (!text) throw new Error('quiet');
+    goReview(text, true);
   } catch (e) {
     if (tok !== C.tok) return;
     toast(e.message === 'quiet' ? T[lang].heard : 'Erro: ' + e.message); setPhase('idle');
   }
 }
 
+// ---------- Glossário de bordo, pontuação e números ----------
+const GLOSS_PADRAO = `# Glossário de bordo — uma regra por linha. Linhas com # são comentários.
+# "ouvido -> correto": corrige o que o reconhecimento de voz costuma errar.
+# "português = inglês": tradução fixa (vale nos dois sentidos).
+prática gem -> praticagem
+bom bordo -> bombordo
+passa diço -> passadiço
+convés = deck
+bombordo = port side
+boreste = starboard
+proa = bow
+popa = stern
+casa de máquinas = engine room
+praça de máquinas = engine room
+passadiço = bridge
+porão = cargo hold
+tanque de lastro = ballast tank
+lastro = ballast
+praticagem = pilotage
+prático = pilot
+escada de prático = pilot ladder
+escada de portaló = accommodation ladder
+rebocador = tugboat
+atracação = berthing
+desatracação = unberthing
+cabo de amarração = mooring line
+amarração = mooring
+âncora = anchor
+guincho = winch
+molinete = windlass
+guindaste = crane
+colete salva-vidas = life jacket
+baleeira = lifeboat
+balsa salva-vidas = life raft
+ponto de encontro = muster station
+exercício de abandono = abandon ship drill
+homem ao mar = man overboard
+permissão de trabalho = work permit
+trabalho a quente = hot work
+espaço confinado = confined space
+bloqueio e etiquetagem = lockout tagout
+óleo combustível = fuel oil
+abastecimento de combustível = bunkering
+derramamento de óleo = oil spill
+vazamento = leak
+imediato = chief officer
+comandante = captain
+chefe de máquinas = chief engineer
+contramestre = bosun
+quarto de serviço = watch
+EPI = PPE`;
+let GL = { fix: [], terms: [] };
+const reW = (t) => new RegExp('(?<![\\p{L}\\p{N}])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '(?![\\p{L}\\p{N}])', 'giu');
+function parseGloss() {
+  GL = { fix: [], terms: [] };
+  for (const raw of (S.gloss || '').split('\n')) {
+    const l = raw.trim(); if (!l || l.startsWith('#')) continue;
+    let m;
+    if ((m = l.split('->')).length === 2 && m[0].trim() && m[1].trim()) GL.fix.push([reW(m[0].trim()), m[1].trim()]);
+    else if ((m = l.split('=')).length === 2 && m[0].trim() && m[1].trim()) GL.terms.push({ pt: m[0].trim(), en: m[1].trim() });
+  }
+  // termos mais longos primeiro ("escada de prático" antes de "prático")
+  GL.terms.sort((a, b) => b.pt.length - a.pt.length);
+}
+// Tradução fixa: troca o termo pelo equivalente antes de mandar ao motor (o motor mantém a palavra)
+function lockTerms(text, src, tgt) {
+  const from = src === 'pt' && tgt === 'en' ? 'pt' : src === 'en' && tgt === 'pt' ? 'en' : null;
+  if (!from) return text;
+  const to = from === 'pt' ? 'en' : 'pt';
+  const list = [...GL.terms].sort((a, b) => b[from].length - a[from].length);
+  for (const t of list) text = text.replace(reW(t[from]), t[to]);
+  return text;
+}
+const NUM_PT = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100 };
+const NW = Object.keys(NUM_PT).sort((a, b) => b.length - a.length).join('|');
+const NUM_RE = `((?:${NW})(?:\\s+e\\s+(?:${NW}))?)`;
+const numVal = (w) => w.toLowerCase().split(/\s+e\s+/).reduce((a, x) => a + NUM_PT[x], 0);
+const UNIT = 'horas?|minutos?|segundos?|graus?|metros?|nós|toneladas?|litros?|bar|quilos?|quilômetros?|milhas?|pés|dias?|pessoas?|por\\s+cento';
+const PLACE = 'tanque|porão|bomba|gerador|motor|escotilha|camarote|cabine|baleeira|convés|deck|nível|setor|compartimento|guindaste';
+function polish(text, lang) {
+  let t = (text || '').replace(/\s+/g, ' ').trim();
+  for (const [re, to] of GL.fix) t = t.replace(re, to);
+  if (lang === 'pt') {
+    t = t.replace(new RegExp(`(?<![\\p{L}])${NUM_RE}\\s+(${UNIT})(?![\\p{L}])`, 'giu'), (_, n, u) => numVal(n) + ' ' + u);
+    t = t.replace(new RegExp(`(?<![\\p{L}])(${PLACE})\\s+${NUM_RE}(?![\\p{L}])`, 'giu'), (_, p, n) => p + ' ' + numVal(n));
+    t = t.replace(/(\d)\s*por\s+cento/giu, '$1%');
+  }
+  if (!t) return t;
+  t = t[0].toLocaleUpperCase(L[lang]?.tts) + t.slice(1);
+  if (lang !== 'zh' && !/[.!?…:;]$/.test(t)) t += '.';
+  return t;
+}
+
 // Conferir: traduz e, se ligado, traduz de volta para checar o sentido
-function goReview(text) { C.text = text; C.editing = false; setPhase('review'); doTranslate(); }
+function goReview(text, fix) { C.text = fix ? polish(text, sideLang(C.turn)) : text; C.editing = false; setPhase('review'); doTranslate(); }
 async function doTranslate() {
   const tok = ++C.tok; const src = sideLang(C.turn), tgt = sideLang(otherSide(C.turn));
   C.trans = ''; C.back = ''; C.err = ''; C.busy = true; render();
   try {
-    const tr = src === tgt ? C.text : await call({ type: 'translate', text: C.text, src, tgt });
+    const tr = src === tgt ? C.text : await call({ type: 'translate', text: lockTerms(C.text, src, tgt), src, tgt });
     if (tok !== C.tok) return;
     C.trans = tr; render();
     if (S.back && src !== tgt) {
-      const bk = await call({ type: 'translate', text: tr, src: tgt, tgt: src });
+      const bk = await call({ type: 'translate', text: lockTerms(tr, tgt, src), src: tgt, tgt: src });
       if (tok !== C.tok) return;
       C.back = bk;
     }
@@ -306,7 +448,7 @@ function onAct(a) {
   else if (a === 'stop') stopListen();
   else if (a === 'type') { speechSynthesis?.cancel(); reset(); C.editing = true; setPhase('review'); }
   else if (a === 'edit') { C.tok++; C.busy = false; C.editing = true; render(); }
-  else if (a === 'done') { const v = ($('#ed')?.value || '').trim(); if (!v) { reset(); setPhase('idle'); } else goReview(v); }
+  else if (a === 'done') { const v = ($('#ed')?.value || '').trim(); if (!v) { reset(); setPhase('idle'); } else goReview(v, false); }
   else if (a === 'redo') { reset(); startListen(); }
   else if (a === 'confirm') confirmMsg();
   else if (a === 'again') say(m.trans, m.tgt);
@@ -316,8 +458,8 @@ function onAct(a) {
 }
 function swapTurn() {
   speechSynthesis?.cancel();
-  if (live.on) { live.on = false; try { live.r.abort(); } catch {} }
-  if (rec.mr) { reset(); stopRec(); }
+  const was = live.on; live.on = false; clearTimeout(live.again); clearInterval(live.tick);
+  if (was) { reset(); const m = live.mode; live.mode = ''; if (m === 'rec') stopRec(); else { try { live.r.abort(); } catch {} } }
   C.turn = otherSide(viewer()); reset(); setPhase('idle');
 }
 
@@ -409,6 +551,12 @@ function bind() {
   $('#s-live').addEventListener('change', (e) => { S.live = e.target.checked; store.set('live', S.live); srFail = false; });
   $('#s-back').addEventListener('change', (e) => { S.back = e.target.checked; store.set('back', S.back); });
   $('#t-live').addEventListener('click', testLive);
+  $('#g-text').value = S.gloss;
+  $('#g-save').addEventListener('click', () => { S.gloss = $('#g-text').value; store.set('gloss', S.gloss); parseGloss(); toast('Glossário salvo: ' + GL.fix.length + ' correções e ' + GL.terms.length + ' termos'); });
+  $('#g-reset').addEventListener('click', () => { $('#g-text').value = GLOSS_PADRAO; toast('Padrão restaurado. Toque em Salvar para usar.'); });
+  const paintDiag = () => { $('#d-list').textContent = diag.length ? diag.join('\n') : 'Nenhum aviso registrado.'; };
+  $('#d-clear').addEventListener('click', () => { diag.length = 0; store.set('diag', diag); paintDiag(); });
+  $$('nav button').forEach((b) => b.addEventListener('click', () => b.dataset.v === 'v-set' && paintDiag()));
   $('#s-rate').addEventListener('change', (e) => { S.rate = e.target.value; store.set('rate', S.rate); say('Velocidade da fala ajustada', 'pt'); });
   $('#s-asr').addEventListener('change', (e) => {
     S.asr = e.target.value; store.set('asr', S.asr);
@@ -453,6 +601,7 @@ function registerSW() {
 }
 
 // ---------- Início ----------
+S.gloss = store.get('gloss', null) ?? GLOSS_PADRAO; parseGloss();
 fillSelects(); bind(); render(); renderPhr(); renderHist(); engineInfo(); registerSW();
 if (S.ready) { setStatus('Ligando motor…'); startWorker().postMessage({ type: 'load', asrModel: S.asr }); }
 else { setStatus('Motor não baixado', 'warn'); $('#setup').classList.add('on'); }
